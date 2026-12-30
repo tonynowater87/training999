@@ -1,0 +1,90 @@
+rules_version = '2';
+
+// Compatible with the released app (1.2.1).
+// Deploy with: firebase deploy --only firestore:rules
+// (or paste into Firebase console > Firestore > Rules).
+//
+// Note: the app has no Firebase Auth / App Check, and player uuids are
+// publicly readable. These rules stop deleting / rewriting scores and
+// malformed data, but cannot prove who is writing or that a score is real.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /ranks/{rankId} {
+      allow read: if true;
+      allow create: if isValidRank(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // 1.2.1 uses the player uuid as document id.
+    match /names/{nameId} {
+      allow read: if true;
+      allow create: if isValidName(request.resource.data);
+      // Rename: only the name may change.
+      allow update: if isValidName(request.resource.data)
+        && nameId == resource.data.uuid
+        && request.resource.data.uuid == resource.data.uuid;
+      allow delete: if false;
+    }
+
+    // Uniqueness index: the document id is the name itself. Always written in
+    // the same transaction as names/{uuid}.
+    match /usernames/{username} {
+      allow get: if true;
+      allow create: if request.resource.data.keys().hasOnly(['uuid', 'claimedAt'])
+        && isUuid(request.resource.data.uuid)
+        && request.resource.data.claimedAt == request.time
+        && hasOwnerAfter(database, request.resource.data.uuid)
+        && nameAfter(database, request.resource.data.uuid) == username;
+      // Released only when its owner is renamed in the same transaction.
+      // resource is null for players registered before this index existed.
+      allow delete: if resource == null
+        || (hasOwnerAfter(database, resource.data.uuid)
+          && nameAfter(database, resource.data.uuid) != username);
+      allow list, update: if false;
+    }
+
+    function hasOwnerAfter(database, uuid) {
+      return existsAfter(/databases/$(database)/documents/names/$(uuid));
+    }
+
+    function nameAfter(database, uuid) {
+      return getAfter(/databases/$(database)/documents/names/$(uuid)).data.name;
+    }
+
+    function isUuid(value) {
+      return value is string && value.size() == 36;
+    }
+
+    function isValidName(data) {
+      return data.keys().hasOnly(['uuid', 'name'])
+        && isUuid(data.uuid)
+        && data.name is string
+        && data.name.size() >= 1 && data.name.size() <= 100;
+    }
+
+    // Keep the limits loose: 1.2.1 gets stuck on game over when an upload is
+    // rejected, so e.g. a wrong device clock must not be a reason to reject.
+    function isValidRank(data) {
+      return data.keys().hasOnly(['id', 'playerUuid', 'playerNameSnapshot',
+          'survivedTimeInMilliseconds', 'brilliantlyDodgedTheBullets',
+          'createdAt', 'platform',
+          'hasRevived', 'shieldDuration', 'bulletsAbsorbed'])
+        && data.id is int
+        && data.playerUuid is string && data.playerUuid.size() <= 36
+        && data.playerNameSnapshot is string
+        && data.playerNameSnapshot.size() <= 100
+        && isIntInRange(data.survivedTimeInMilliseconds, 86400000)
+        && isIntInRange(data.brilliantlyDodgedTheBullets, 1000000)
+        && data.createdAt is timestamp
+        && data.platform in ['Android', 'iOS', 'Web', 'macOS', 'Windows', 'Linux', 'Fuchsia']
+        && data.get('hasRevived', false) is bool
+        && isIntInRange(data.get('shieldDuration', 0), 86400000)
+        && isIntInRange(data.get('bulletsAbsorbed', 0), 1000000);
+    }
+
+    function isIntInRange(value, max) {
+      return value is int && value >= 0 && value <= max;
+    }
+  }
+}
