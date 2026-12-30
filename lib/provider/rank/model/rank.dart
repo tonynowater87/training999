@@ -17,12 +17,16 @@ class Rank with _$Rank {
   }) = _Rank;
 
   factory Rank.fromFirestore(DocumentSnapshot<Map<String, dynamic>> snapshot,
-      SnapshotOptions? options) {
-    final data = snapshot.data();
+          SnapshotOptions? options) =>
+      Rank.fromMap(snapshot.data());
+
+  /// Reads the released schema (playerNameSnapshot / playerUuid) and falls
+  /// back to name / uuid, which a few records use.
+  factory Rank.fromMap(Map<String, dynamic>? data) {
     return Rank(
       id: data?['id'],
-      name: data?['name'],
-      uuid: data?['uuid'],
+      name: data?['playerNameSnapshot'] ?? data?['name'],
+      uuid: data?['playerUuid'] ?? data?['uuid'],
       survivedTimeInMilliseconds: data?['survivedTimeInMilliseconds'],
       brilliantlyDodgedTheBullets: data?['brilliantlyDodgedTheBullets'],
       createdAt: data?['createdAt'],
@@ -35,8 +39,9 @@ extension RankX on Rank {
   Map<String, dynamic> toFirestore() {
     return {
       "id": id,
-      "name": name,
-      if (uuid != null) "uuid": uuid,
+      // Released app versions fail to load the ranking if these are missing.
+      "playerNameSnapshot": name,
+      "playerUuid": uuid ?? '',
       "survivedTimeInMilliseconds": survivedTimeInMilliseconds,
       "brilliantlyDodgedTheBullets": brilliantlyDodgedTheBullets,
       "createdAt": createdAt,

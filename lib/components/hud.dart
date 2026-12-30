@@ -1,5 +1,5 @@
 import 'package:flame/components.dart';
-import 'package:flutter/painting.dart';
+import 'package:flutter/widgets.dart';
 import 'package:training999/art/ui_painter.dart';
 import 'package:training999/art/ui_theme.dart';
 import 'package:training999/training_999.dart';
@@ -29,6 +29,12 @@ class HudComponent extends PositionComponent
   @override
   void update(double dt) {
     super.update(dt);
+    // Every frame: flipping the phone moves the camera without a resize.
+    final context = game.buildContext;
+    if (context != null) {
+      final safe = MediaQuery.viewPaddingOf(context);
+      position.setValues(12 + safe.left, 10 + safe.top);
+    }
     // Re-layout only when the text changed.
     final time = formatMilliseconds(game.surviveTime);
     if (time != _lastTime) {

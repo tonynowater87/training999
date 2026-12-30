@@ -154,7 +154,7 @@ class Training999 extends FlameGame
       'menu': Route(MenuPage.new),
     }));
 
-    await images.loadAllImages();
+    await images.loadAll(['explosion.png', 'stars.png']);
     player = Airplane();
     detectCloseToBullet = DetectCloseToBullet();
     add(StarBackGroundCreator());
